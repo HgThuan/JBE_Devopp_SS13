@@ -1,0 +1,74 @@
+name: Validate Prometheus Configs, Spring Boot Actuator & Compose Stack
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate all prometheus.yml files with promtool
+        run: |
+          docker pull prom/prometheus:latest
+          for f in ex_01/prometheus.yml ex_03/prometheus.yml ex_04/prometheus.yml; do
+            echo "=== Checking $f ==="
+            docker run --rm --entrypoint promtool \
+              -v "${{ github.workspace }}/$f:/etc/prometheus/prometheus.yml:ro" \
+              prom/prometheus:latest check config /etc/prometheus/prometheus.yml
+          done
+
+      - name: Validate Docker Compose YAML files
+        run: |
+          docker compose -f ex_03/docker-compose.yml config > /dev/null
+          docker compose -f ex_04/docker-compose.yml config > /dev/null
+          echo "Both docker-compose.yml files are valid"
+
+      - name: Spin up ex_04 stack (ecommerce-api + prometheus) and verify scraping & reload
+        run: |
+          docker compose -f ex_04/docker-compose.yml up -d --build
+
+          echo "Waiting for ecommerce-api /actuator/prometheus..."
+          for i in $(seq 1 30); do
+            if docker run --rm --network ex_04_default curlimages/curl:latest -sf http://ecommerce-api:8080/actuator/prometheus | grep -q "jvm_memory_used_bytes"; then
+              echo "Actuator Prometheus endpoint is UP and serving metrics!"
+              break
+            fi
+            sleep 2
+          done
+
+          echo "Verify dangerous endpoints (/actuator/env, /actuator/shutdown) are NOT exposed (404):"
+          ENV_CODE=$(docker run --rm --network ex_04_default curlimages/curl:latest -s -o /dev/null -w "%{http_code}" http://ecommerce-api:8080/actuator/env)
+          SHUTDOWN_CODE=$(docker run --rm --network ex_04_default curlimages/curl:latest -s -o /dev/null -w "%{http_code}" -X POST http://ecommerce-api:8080/actuator/shutdown)
+          echo "ENV_CODE=$ENV_CODE, SHUTDOWN_CODE=$SHUTDOWN_CODE"
+          test "$ENV_CODE" = "404"
+          test "$SHUTDOWN_CODE" = "404"
+
+          echo "Waiting for Prometheus target state=up..."
+          UP=0
+          for i in $(seq 1 20); do
+            TARGETS=$(curl -sf http://localhost:9090/api/v1/targets || true)
+            if echo "$TARGETS" | grep -q '"health":"up"'; then
+              echo "Prometheus target ecommerce-api is UP!"
+              echo "$TARGETS"
+              UP=1
+              break
+            fi
+            sleep 2
+          done
+          test "$UP" = "1"
+
+          echo "Testing Prometheus hot reload via POST /-/reload..."
+          RELOAD_CODE=$(curl -s -o /dev/null -w "%{http_code}" -X POST http://localhost:9090/-/reload)
+          echo "RELOAD_CODE=$RELOAD_CODE"
+          test "$RELOAD_CODE" = "200"
+
+      - name: Cleanup stack
+        if: always()
+        run: docker compose -f ex_04/docker-compose.yml down -v 2>/dev/null || true

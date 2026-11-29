@@ -1,0 +1,22 @@
+# Exercise 03 (SS13): Triển khai Node Exporter theo dõi tài nguyên máy chủ Linux Host
+
+services:
+  node_exporter:
+    image: prom/node-exporter:latest
+    container_name: node_exporter
+    restart: unless-stopped
+    command:
+      - '--path.procfs=/host/proc'
+      - '--path.rootfs=/rootfs'
+      - '--path.sysfs=/host/sys'
+      - '--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)'
+    volumes:
+      # Mount các thư mục đặc biệt của hệ điều hành Host ở chế độ chỉ đọc (ro)
+      # để Node Exporter đọc được CPU, RAM, Disk thực tế của VPS thay vì thông số ảo của container
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/rootfs:ro
+    ports:
+      # BẢO MẬT: Chỉ bind cổng 9100 vào loopback 127.0.0.1 (hoặc giao tiếp qua Docker network nội bộ)
+      # Tránh lộ port 9100 trực tiếp ra ngoài Internet
+      - "127.0.0.1:9100:9100"

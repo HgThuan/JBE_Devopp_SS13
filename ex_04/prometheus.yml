@@ -1,0 +1,12 @@
+# Exercise 04 (SS13): Prometheus scrape ecommerce-api qua tên service nội bộ Docker Compose
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: 'ecommerce-api'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      # Giao tiếp qua Docker Embedded DNS bằng tên service 'ecommerce-api'
+      - targets: ['ecommerce-api:8080']

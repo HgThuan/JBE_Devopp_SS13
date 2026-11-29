@@ -1,0 +1,12 @@
+# Exercise 03 (SS13): Cấu hình Prometheus scrape Node Exporter
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: 'node'
+    static_configs:
+      # Dùng tên service 'node_exporter:9100' nếu Prometheus nằm chung Docker Compose network,
+      # hoặc 'host.docker.internal:9100' nếu Prometheus gọi qua IP loopback/Host
+      - targets: ['node_exporter:9100']

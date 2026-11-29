@@ -1,0 +1,24 @@
+spring:
+  application:
+    name: ecommerce-api
+
+server:
+  port: 8080
+
+management:
+  endpoints:
+    web:
+      base-path: /actuator
+      exposure:
+        # Chỉ mở các endpoint giám sát cần thiết (prometheus, health, info)
+        # Đóng hoàn toàn các endpoint nhạy cảm như env, shutdown, beans, heapdump
+        include: health,info,prometheus
+        exclude: env,shutdown,heapdump,configprops
+  endpoint:
+    health:
+      show-details: always
+    shutdown:
+      enabled: false
+  metrics:
+    tags:
+      application: ${spring.application.name}
